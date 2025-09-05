@@ -258,7 +258,7 @@ class Fruit{
     return colors[Math.floor(Math.random()*colors.length)];
   }
   update(dt){
-    this.vy += 800 * dt; // gravity
+    this.vy += 500 * dt; // gravity
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.angle += this.spin;
