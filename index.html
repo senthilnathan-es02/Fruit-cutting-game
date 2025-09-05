@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fruit Cutter — Demo</title>
+<style>
+    :root {
+  --bg1: #87ceeb;  /* sky blue */
+  --bg2: #98fb98;  /* light green */
+  --accent: #ff4b48;
+  --panel: rgba(255,255,255,0.8);
+  --shadow: rgba(0,0,0,0.2);
+  font-family: "Comic Sans MS", "Baloo Bhai", cursive;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: linear-gradient(180deg, var(--bg1) 0%, var(--bg2) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #333;
+}
+
+.wrap {
+  width: 980px;
+  max-width: 98vw;
+  height: 640px;
+
+  border-radius: 22px;
+  box-shadow: 0 10px 40px var(--shadow);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  border: 6px solid #fff;
+}
+
+.stage {
+  position: relative;
+  background: transparent;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ui {
+  padding: 22px;
+  box-sizing: border-box;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  border-left: 6px solid var(--accent);
+  border-radius: 0 22px 22px 0;
+}
+
+h1 {
+  font-size: 28px;
+  margin: 0 0 14px 0;
+  color: var(--accent);
+  text-shadow: 2px 2px 0 #fff;
+}
+
+.panel {
+  background: #fff  right 14px top 14px / 40px;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 6px 12px var(--shadow);
+}
+
+.score {
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--accent);
+  text-shadow: 2px 2px #fff;
+}
+
+.meta {
+  color: #444;
+  font-size: 15px;
+  margin-top: 6px;
+}
+
+.controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+button {
+  padding: 12px 20px;
+  border-radius: 14px;
+  border: none;
+  background: linear-gradient(180deg, #ffaf40, #ff922b);
+  color: #fff;
+  font-weight: bold;
+  font-size: 18px;
+  cursor: pointer;
+  box-shadow: 0 6px 14px rgba(0,0,0,0.25);
+  transition: transform 0.2s ease;
+}
+
+button:hover {
+  transform: scale(1.08);
+}
+
+button:active {
+  transform: scale(0.95);
+}
+
+.hint {
+  margin-top: 10px;
+  font-size: 14px;
+  color: #222;
+}
+
+.footer {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  color: #333;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.bigCenter {
+  position: absolute;
+  left: 0; right: 0; top: 30%;
+  text-align: center;
+  font-size: 50px;
+  font-weight: 900;
+  color: yellow;
+  text-shadow: 3px 3px 8px red;
+  pointer-events: none;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .wrap { height: 600px; grid-template-columns: 1fr 260px; }
+}
+
+@media (max-width: 700px) {
+  .wrap { height: 560px; grid-template-columns: 1fr; }
+}
+
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="stage">
+      <canvas id="gameCanvas" width="1200" height="800"></canvas>
+      <div class="bigCenter" id="bigMsg"></div>
+      <div class="footer">Made quick: Fruit Cutter • Controls: mouse / touch</div>
+    </div>
+
+    <div class="ui">
+      <h1>Fruit Cutter — Playful demo</h1>
+      <div class="panel">
+        <div>Score</div>
+        <div class="score" id="score">0</div>
+        <div class="meta">Combo: <span id="combo">0</span>  •  Lives: <span id="lives">3</span></div>
+      </div>
+
+      <div class="panel small">
+        <div class="label">Sound</div>
+        <div class="controls">
+          <button id="startBtn" class="btn-primary">Start Game</button>
+          <button id="pauseBtn">Pause</button>
+          <button id="resetBtn">Reset</button>
+        </div>
+        <div class="settings-row">
+          <div class="label">Volume</div>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.6">
+        </div>
+        <div class="hint">Swipe across fruits to cut them. Avoid bombs (black) or lose a life. Cut combos for extra points.</div>
+      </div>
+
+      <div class="panel small">
+        <div class="label">Game Options</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-direction:column">
+          <label class="toggle"><input id="easyMode" type="checkbox"> Easy mode (slower fruits)</label>
+          <label class="toggle"><input id="showTrails" type="checkbox" checked> Show slice trail</label>
+        </div>
+      </div>
+
+      <div class="panel small">
+        <div class="label">How it scores</div>
+        <div class="small">Basic fruit: 10pts • Combo multiplier adds • Bomb: -1 life • Golden fruit: big bonus</div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+// Fruit Cutter — single-file game. Works with mouse and touch.
+// Features: throwing fruits, slicing detection, particle effects, WebAudio sounds, combo + score, basic UI.
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const comboEl = document.getElementById('combo');
+const livesEl = document.getElementById('lives');
+const startBtn = document.getElementById('startBtn');
+const pauseBtn = document.getElementById('pauseBtn');
+const resetBtn = document.getElementById('resetBtn');
+const volumeSlider = document.getElementById('volume');
+const bigMsg = document.getElementById('bigMsg');
+
+let W = canvas.width = canvas.clientWidth * devicePixelRatio;
+let H = canvas.height = canvas.clientHeight * devicePixelRatio;
+ctx.scale(devicePixelRatio, devicePixelRatio);
+
+let running = false;
+let paused = false;
+let fruits = [];
+let particles = [];
+let score = 0;
+let combo = 0;
+let lives = 3;
+let spawnTimer = 0;
+let difficulty = 1;
+let lastTime = 0;
+let pointer = {down:false, points:[]};
+let showTrails = true;
+let easyMode = false;
+
+// Audio helper
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+function ensureAudio(){ if(!audioCtx) audioCtx = new AudioCtx(); }
+function playSlice(volume=0.6){ try{ ensureAudio(); const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type='sawtooth'; o.frequency.value = 1200; g.gain.value = 0.0001; o.connect(g); g.connect(audioCtx.destination); g.gain.linearRampToValueAtTime(volume * parseFloat(volumeSlider.value), audioCtx.currentTime + 0.01); o.start(); g.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.18); o.stop(audioCtx.currentTime + 0.2);}catch(e){} }
+function playPop(volume=0.6){ try{ ensureAudio(); const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type='triangle'; o.frequency.value = 400 + Math.random()*300; g.gain.value = 0.0001; o.connect(g); g.connect(audioCtx.destination); g.gain.linearRampToValueAtTime(volume * parseFloat(volumeSlider.value), audioCtx.currentTime + 0.01); o.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.12); g.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.22); o.stop(audioCtx.currentTime + 0.25);}catch(e){} }
+function playBomb(volume=0.6){ try{ ensureAudio(); const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type='sine'; o.frequency.value = 120; g.gain.value = 0.0001; o.connect(g); g.connect(audioCtx.destination); g.gain.linearRampToValueAtTime(volume * parseFloat(volumeSlider.value), audioCtx.currentTime + 0.01); o.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.35); g.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.5); o.stop(audioCtx.currentTime + 0.6);}catch(e){} }
+
+// Utility
+function rand(a,b){return Math.random()*(b-a)+a}
+function clamp(v,a,b){return Math.max(a, Math.min(b, v));}
+
+class Fruit{
+  constructor(x,y,vx,vy,type='fruit'){
+    this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.radius=28;this.type=type;this.angle=rand(-0.5,0.5);this.spin=rand(-0.05,0.05);this.cut=false;this.remove=false;this.color=this.pickColor();this.birth=Date.now();
+    if(type==='gold') this.radius=34;
+    if(type==='bomb'){this.radius=26}
+  }
+  pickColor(){
+    if(this.type==='bomb') return '#111';
+    if(this.type==='gold') return '#ffd86b';
+    const colors=['#ff5e5b','#ffb86b','#6be05b','#6bd2ff','#b36bff','#ff6fd9'];
+    return colors[Math.floor(Math.random()*colors.length)];
+  }
+  update(dt){
+    this.vy += 800 * dt; // gravity
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.angle += this.spin;
+    if(this.y > canvas.clientHeight + 80) { this.remove = true; }
+  }
+  draw(ctx){
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+    // body
+    ctx.beginPath();
+    ctx.ellipse(0,0,this.radius, this.radius*0.85, 0, 0, Math.PI*2);
+    ctx.fillStyle = this.color;
+    ctx.fill();
+    // highlight
+    ctx.beginPath();
+    ctx.ellipse(-this.radius*0.2, -this.radius*0.2, this.radius*0.36, this.radius*0.22, 0, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fill();
+    // leaf
+    if(this.type!=='bomb'){
+      ctx.beginPath(); ctx.moveTo(this.radius*0.5, -this.radius*0.4); ctx.quadraticCurveTo(this.radius*0.75,-this.radius*1.05,this.radius*0.1, -this.radius*0.2); ctx.fillStyle='#2b8f3b'; ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+class Particle{
+  constructor(x,y,dx,dy,color,size,life=0.6){this.x=x;this.y=y;this.vx=dx;this.vy=dy;this.color=color;this.size=size;this.life=life;this.age=0}
+  update(dt){this.age+=dt;this.x+=this.vx*dt;this.y+=this.vy*dt;this.vy+=800*dt}
+  draw(ctx){const t=1 - (this.age/this.life); if(t<=0) return; ctx.globalAlpha = t; ctx.fillStyle=this.color; ctx.beginPath(); ctx.ellipse(this.x,this.y,this.size,this.size,0,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1}
+}
+
+function spawnFruit(){
+  const w = canvas.clientWidth;
+  const side = Math.random();
+  const x = rand(w*0.2, w*0.8);
+  const y = canvas.clientHeight + 40;
+  const speed = easyMode ? rand(-700,-540) : rand(-850,-600);
+  const vx = rand(-120,120);
+  let type = 'fruit';
+  const r = Math.random();
+  if(r>0.97) type='gold';
+  else if(r>0.9) type='bomb';
+  const f = new Fruit(x,y,vx,speed,type);
+  fruits.push(f);
+}
+
+function resetGame(){ fruits=[]; particles=[]; score=0; combo=0; lives=3; spawnTimer=0; updateUI(); bigMsg.innerHTML=''; }
+
+function startGame(){ resetGame(); running=true; paused=false; lastTime=performance.now(); loop(lastTime); bigMsg.innerHTML=''; }
+
+function endGame(){ running=false; bigMsg.innerHTML = `<div style=\"background:rgba(0,0,0,0.45);display:inline-block;padding:12px 18px;border-radius:10px;\">Game Over<br>Score: ${score}</div>`; }
+
+function updateUI(){ scoreEl.textContent = score; comboEl.textContent = combo; livesEl.textContent = lives; }
+
+function addScore(n){ combo++; const mul = 1 + Math.floor(combo/3)*0.5; const gained = Math.floor(n * mul); score += gained; updateUI(); // pop
+  particles.push(new Particle(rand(60,180),50,rand(-40,40),rand(-20, -120),'rgba(255,255,255,0.9)',6,0.9));
+}
+
+function spawnParticles(x,y,color,count=18){ for(let i=0;i<count;i++){ const a = rand(0,Math.PI*2); const s = rand(60,260); const dx = Math.cos(a)*rand(40,200); const dy = Math.sin(a)*rand(40,200); particles.push(new Particle(x,y,dx,dy,color,rand(3,7),0.9)); }}
+
+function splitFruit(fruit,ix,iy){ fruit.cut=true; fruit.remove=true; playPop(0.9);
+  // spawn juice particles
+  const col = fruit.color; spawnParticles(fruit.x, fruit.y, col, 22);
+  // perk: golden fruit big bonus
+  if(fruit.type==='gold'){ score += 100; combo += 2; }
+  addScore(10);
+}
+
+function checkSliceLine(p1,p2){ // line segment vs circle
+  const x1=p1.x, y1=p1.y, x2=p2.x, y2=p2.y;
+  for(const f of fruits){ if(f.cut || f.remove) continue; const cx=f.x, cy=f.y, r=f.radius;
+    // project center onto line segment
+    const vx = x2-x1, vy=y2-y1; const wx = cx-x1, wy=cy-y1;
+    const proj = ((wx*vx+wy*vy) / (vx*vx+vy*vy));
+    const t = clamp(proj,0,1);
+    const px = x1 + vx*t, py = y1 + vy*t;
+    const dist = Math.hypot(px-cx, py-cy);
+    if(dist < r - 2){ // hit
+      if(f.type==='bomb'){ // bomb
+        playBomb(0.9);
+        lives -= 1; combo = 0; updateUI(); spawnParticles(f.x,f.y,'#222',28); f.remove=true; if(lives<=0){ endGame(); }
+      } else {
+        splitFruit(f, px, py);
+      }
+    }
+  }
+}
+
+// Input handlers
+function toLocal(e){const rect = canvas.getBoundingClientRect(); if(e.touches){ return Array.from(e.touches).map(t=>({x:(t.clientX-rect.left), y:(t.clientY-rect.top)})) } else { return [{x:e.clientX-rect.left,y:e.clientY-rect.top}] }}
+
+canvas.addEventListener('pointerdown', (ev)=>{ ev.preventDefault(); pointer.down=true; pointer.points=[]; const pts = toLocal(ev); pointer.points.push(...pts); playSlice(0.4); });
+canvas.addEventListener('pointermove', (ev)=>{ if(!pointer.down) return; ev.preventDefault(); const pts = toLocal(ev); for(const p of pts){ pointer.points.push(p); if(pointer.points.length>12) pointer.points.shift(); }
+  // check recent segment
+  if(pointer.points.length>=2){ const p1=pointer.points[pointer.points.length-2]; const p2=pointer.points[pointer.points.length-1]; checkSliceLine(p1,p2); playSlice(0.02);
+  }
+});
+canvas.addEventListener('pointerup', ()=>{ pointer.down=false; pointer.points=[]; combo=0; updateUI(); });
+
+// Touch fallback: allow multi-touch slicing via pointer events above
+
+// Main loop
+function loop(ts){ if(!running || paused) return; const dt = Math.min(0.033, (ts - lastTime)/1000); lastTime = ts;
+  // spawn logic
+  spawnTimer -= dt;
+  const spawnInterval = easyMode ? 0.7 - Math.min(0.5, difficulty*0.02) : 0.5 - Math.min(0.35, difficulty*0.02);
+  if(spawnTimer <= 0){ spawnTimer = spawnInterval; spawnFruit(); difficulty += 0.01; }
+
+  // update
+  for(const f of fruits) f.update(dt);
+  for(const p of particles) p.update(dt);
+  fruits = fruits.filter(f=>!f.remove);
+  particles = particles.filter(p=>p.age < p.life);
+
+  // clear
+  ctx.clearRect(0,0,canvas.clientWidth, canvas.clientHeight);
+  // background subtle
+  const g = ctx.createLinearGradient(0,0,0,canvas.clientHeight);
+  g.addColorStop(0,'rgba(255,255,255,0.02)'); g.addColorStop(1,'rgba(0,0,0,0.06)'); ctx.fillStyle=g; ctx.fillRect(0,0,canvas.clientWidth, canvas.clientHeight);
+
+  // draw fruits
+  for(const f of fruits) f.draw(ctx);
+  // draw particles
+  for(const p of particles) p.draw(ctx);
+
+  // draw slicing trail
+  if(showTrails && pointer.points.length>1){ ctx.beginPath(); ctx.lineWidth=12; ctx.lineCap='round'; ctx.lineJoin='round'; const pts = pointer.points; ctx.moveTo(pts[0].x, pts[0].y); for(let i=1;i<pts.length;i++){ ctx.lineTo(pts[i].x, pts[i].y);} ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.stroke(); ctx.lineWidth=3; ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.stroke(); }
+
+  // HUD small
+  ctx.fillStyle='rgba(255,255,255,0.06)'; ctx.fillRect(12,12,160,60);
+  ctx.fillStyle='#fff'; ctx.font='12px Inter, Arial'; ctx.fillText('Score: ' + score, 24, 34);
+  ctx.fillText('Combo: ' + combo, 24, 54);
+
+  requestAnimationFrame(loop);
+}
+
+// Buttons
+startBtn.addEventListener('click', ()=>{ if(!running) startGame(); else { paused=false; lastTime=performance.now(); loop(lastTime); } });
+pauseBtn.addEventListener('click', ()=>{ paused = !paused; if(paused) pauseBtn.textContent='Resume'; else { pauseBtn.textContent='Pause'; lastTime=performance.now(); loop(lastTime);} });
+resetBtn.addEventListener('click', ()=>{ resetGame(); });
+volumeSlider.addEventListener('input', ()=>{/*volume used in audio nodes*/});
+
+document.getElementById('showTrails').addEventListener('change',(e)=>{ showTrails = e.target.checked; });
+document.getElementById('easyMode').addEventListener('change',(e)=>{ easyMode = e.target.checked; });
+
+// Resize
+function onResize(){ W = canvas.width = canvas.clientWidth * devicePixelRatio; H = canvas.height = canvas.clientHeight * devicePixelRatio; ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+window.addEventListener('resize', onResize);
+
+// initialize small demo fruits to show
+(function seedDemo(){ for(let i=0;i<5;i++){ fruits.push(new Fruit(rand(120,canvas.clientWidth-120), rand(canvas.clientHeight/2, canvas.clientHeight-40), rand(-120,120), rand(-900,-600))); } updateUI();})();
+
+// Start with autoplay paused
+bigMsg.innerHTML = '<div style="background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));display:inline-block;padding:12px 18px;border-radius:10px;">Click Start to Play</div>';
+
+  </script>
+</body>
+</html>
